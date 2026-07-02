@@ -1,0 +1,13 @@
+{
+  "Author": "Ulasp",
+  "Name": "AutoCutsceneVoice",
+  "Punchline": "Change in-game instances language automatically.",
+  "Description": "When you want hear Kefka English voice but Golbez Japanese voice, instead of doing it manually when getting into the instance, this will do it for you.",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "language",
+    "plugin",
+    "automatic",
+    "voice"
+  ]
+}
