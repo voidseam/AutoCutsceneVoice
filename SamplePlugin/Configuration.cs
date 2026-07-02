@@ -2,7 +2,7 @@ using Dalamud.Configuration;
 using System;
 using System.Collections.Generic;
 
-namespace SamplePlugin;
+namespace AutoCutsceneVoice;
 
 [Serializable]
 public class Configuration : IPluginConfiguration

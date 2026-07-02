@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.0.0.1</Version>
-    <PackageProjectUrl>https://github.com/goatcorp/SamplePlugin</PackageProjectUrl>
+    <Version>0.1.0.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+
+    <Name>AutoCutsceneVoice</Name>
+    <InternalName>AutoCutsceneVoice</InternalName>
+    <Author>Ulasp</Author>
+    <Punchline>Automatically changes cutscene voice language by duty.</Punchline>
+    <Description>Automatically changes the game's cutscene voice language when entering configured trials and raids, then restores the default language when leaving.</Description>
+    <RepoUrl>https://github.com/Ulasp-bit/AutoCutsceneVoice</RepoUrl>
+    <Tags>cutscene;language;voice;duty</Tags>
+    <ApplicableVersion>any</ApplicableVersion>
+
     <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
+
+    <MakeZip>true</MakeZip>
   </PropertyGroup>
 
   <ItemGroup>

@@ -5,10 +5,10 @@ using Dalamud.Plugin;
 using System.IO;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
-using SamplePlugin.Windows;
+using AutoCutsceneVoice.Windows;
 using System.Collections.Generic;
 
-namespace SamplePlugin;
+namespace AutoCutsceneVoice;
 
 public sealed class Plugin : IDalamudPlugin
 {

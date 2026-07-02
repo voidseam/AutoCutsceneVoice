@@ -10,7 +10,7 @@ using Dalamud.Game;
 using Dalamud.Game.Config;
 using Lumina.Excel.Sheets;
 
-namespace SamplePlugin.Windows;
+namespace AutoCutsceneVoice.Windows;
 
 public class MainWindow : Window, IDisposable
 {

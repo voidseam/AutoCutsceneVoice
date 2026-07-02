@@ -5,7 +5,7 @@ using Dalamud.Game;
 using Dalamud.Game.Config;
 using Lumina.Excel.Sheets;
 
-namespace SamplePlugin;
+namespace AutoCutsceneVoice;
 
 internal sealed class DutyVoiceLanguageManager : IDisposable
 {
