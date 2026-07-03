@@ -36,72 +36,72 @@ internal sealed class DutyVoiceLanguageManager : IDisposable
     public DutyVoiceLanguageManager(Plugin plugin)
     {
         this.plugin = plugin;
-        this.trialAndRaidDuties = GetTrialAndRaidDuties();
+        trialAndRaidDuties = GetTrialAndRaidDuties();
 
-        Plugin.ClientState.TerritoryChanged += this.OnTerritoryChanged;
+        Plugin.ClientState.TerritoryChanged += OnTerritoryChanged;
 
-        this.EvaluateTerritory(Plugin.ClientState.TerritoryType);
+        EvaluateTerritory(Plugin.ClientState.TerritoryType);
     }
 
     public void Dispose()
     {
-        Plugin.ClientState.TerritoryChanged -= this.OnTerritoryChanged;
+        Plugin.ClientState.TerritoryChanged -= OnTerritoryChanged;
 
-        this.RestoreDefaultVoiceLanguage();
+        RestoreDefaultVoiceLanguage();
     }
 
     private void OnTerritoryChanged(uint territoryTypeId)
     {
-        this.EvaluateTerritory(territoryTypeId);
+        EvaluateTerritory(territoryTypeId);
     }
 
     private void EvaluateTerritory(uint territoryTypeId)
     {
-        if (!this.plugin.Configuration.AutoChangeCutsceneVoiceLanguage)
+        if (!plugin.Configuration.AutoChangeCutsceneVoiceLanguage)
         {
-            this.RestoreDefaultVoiceLanguage();
+            RestoreDefaultVoiceLanguage();
             return;
         }
 
-        var currentDuty = this.FindDutyByTerritoryTypeId(territoryTypeId);
+        var currentDuty = FindDutyByTerritoryTypeId(territoryTypeId);
 
         if(currentDuty is null)
         {
             // When user is no longer in a duty, set default language.
-            this.RestoreDefaultVoiceLanguage();
+            RestoreDefaultVoiceLanguage();
             return;
         }
 
-        var languageToApply = this.GetVoiceLanguageForDuty(currentDuty);
+        var languageToApply = GetVoiceLanguageForDuty(currentDuty);
 
-        this.ApplyVoiceLanguage(languageToApply);
+        ApplyVoiceLanguage(languageToApply);
 
-        this.activeDutyContentFinderConditionId = currentDuty.ContentFinderConditionId;
+        activeDutyContentFinderConditionId = currentDuty.ContentFinderConditionId;
     }
 
     private DutyInfo? FindDutyByTerritoryTypeId(uint territoryTypeId)
     {
-        return this.trialAndRaidDuties.FirstOrDefault(
+        return trialAndRaidDuties.FirstOrDefault(
             duty => duty.TerritoryTypeId == territoryTypeId);
     }
 
     private uint GetVoiceLanguageForDuty(DutyInfo duty)
     {
-        if(this.plugin.Configuration.DutyVoiceLanguages.TryGetValue(
+        if(plugin.Configuration.DutyVoiceLanguages.TryGetValue(
             duty.ContentFinderConditionId, out var savedLanguage))
         {
             return savedLanguage;
         }
 
-        return this.plugin.Configuration.DefaultCutsceneVoiceLanguage;
+        return plugin.Configuration.DefaultCutsceneVoiceLanguage;
     }
 
     private void RestoreDefaultVoiceLanguage()
     {
-        if(this.activeDutyContentFinderConditionId is null) return;
+        if(activeDutyContentFinderConditionId is null) return;
 
-        this.ApplyVoiceLanguage(this.plugin.Configuration.DefaultCutsceneVoiceLanguage);
-        this.activeDutyContentFinderConditionId = null;
+        ApplyVoiceLanguage(plugin.Configuration.DefaultCutsceneVoiceLanguage);
+        activeDutyContentFinderConditionId = null;
     }
 
     private void ApplyVoiceLanguage(uint rawLanguage)

@@ -46,12 +46,10 @@ public class MainWindow : Window, IDisposable
     private readonly Plugin plugin;
     private List<DutyInfo>? trialAndRaidDuties;
     private int selectedDutyIndex = 0;
+    private string dutySearchText = string.Empty;
 
-    // We give this window a hidden ID using ##.
-    // The user will see "My Amazing Window" as window title,
-    // but for ImGui the ID is "My Amazing Window##With a hidden ID"
-    public MainWindow(Plugin plugin, string goatImagePath)
-        : base("AutoLanguage", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
+    public MainWindow(Plugin plugin)
+        : base("AutoCutsceneVoice", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         SizeConstraints = new WindowSizeConstraints
         {
@@ -66,93 +64,72 @@ public class MainWindow : Window, IDisposable
 
     public override void Draw()
     {
-        if (!Plugin.GameConfig.TryGet(SystemConfigOption.CutsceneMovieVoice, out uint currentRawValue))
+        if (Plugin.GameConfig.TryGet(SystemConfigOption.CutsceneMovieVoice, out uint currentGameRawValue))
+        {
+            var currentGameLanguage = (CutsceneVoiceLanguage)currentGameRawValue;
+            var currentGameLabel = GetCutsceneVoiceLanguageName(currentGameLanguage);
+
+            ImGui.Text($"Current Cutscene Voice Language: {currentGameLabel}");
+        }
+        else
         {
             ImGui.Text("Couldn't read cutscene language");
-            return;
         }
 
-        var currentLanguage = (CutsceneVoiceLanguage)currentRawValue;
-        var currentLabel = GetCutsceneVoiceLanguageName(currentLanguage);
+        var defaultRawValue = plugin.Configuration.DefaultCutsceneVoiceLanguage;
+        var defaultLanguage = (CutsceneVoiceLanguage)defaultRawValue;
+        var defaultLabel = GetCutsceneVoiceLanguageName(defaultLanguage);
 
-        ImGui.Text($"Current language: {currentLabel}");
-
-        ImGui.Separator();
-
-        if(ImGui.BeginCombo("Default Cutscene Voice Language", currentLabel))
+        if(ImGui.BeginCombo("Default Cutscene Voice Language", defaultLabel))
         {
-            DrawCutsceneVoiceOption(CutsceneVoiceLanguage.Japanese, currentLanguage);
-            DrawCutsceneVoiceOption(CutsceneVoiceLanguage.English, currentLanguage);
-            DrawCutsceneVoiceOption(CutsceneVoiceLanguage.German, currentLanguage);
-            DrawCutsceneVoiceOption(CutsceneVoiceLanguage.French, currentLanguage);
-            DrawCutsceneVoiceOption(CutsceneVoiceLanguage.MatchClientLanguage, currentLanguage);
+            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.Japanese, defaultLanguage);
+            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.English, defaultLanguage);
+            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.German, defaultLanguage);
+            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.French, defaultLanguage);
+            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.MatchClientLanguage, defaultLanguage);
 
             ImGui.EndCombo();
         }
 
         ImGui.Spacing();
 
-        // Normally a BeginChild() would have to be followed by an unconditional EndChild(),
-        // ImRaii takes care of this after the scope ends.
-        // This works for all ImGui functions that require specific handling, examples are BeginTable() or Indent().
-        using (var child = ImRaii.Child("SomeChildWithAScrollbar", Vector2.Zero, true))
+        var available = ImGui.GetContentRegionAvail();
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+
+        var leftWidth = 250 * ImGuiHelpers.GlobalScale;
+        var rightWidth = available.X - leftWidth - spacing;
+
+        // Duties
+        trialAndRaidDuties ??= GetTrialAndRaidDuties();
+
+        if(trialAndRaidDuties.Count == 0)
         {
-            // Check if this child is drawing
-            if (child.Success)
+            ImGui.Text("Trials or raids not found.");
+            return;
+        }
+
+        if(selectedDutyIndex < 0 || selectedDutyIndex >= trialAndRaidDuties.Count)
+        {
+            selectedDutyIndex = 0;
+        }
+
+        var selectedDuty = trialAndRaidDuties[selectedDutyIndex];
+
+        using (var leftPanel = ImRaii.Child("LeftPanel", new Vector2(leftWidth, 0), true))
+        {
+            if (leftPanel.Success)
             {
-                // Example for querying Lumina, getting the name of our current area.
-                var territoryId = Plugin.ClientState.TerritoryType;
-                if (Plugin.DataManager.GetExcelSheet<TerritoryType>().TryGetRow(territoryId, out var territoryRow))
-                {
-                    ImGui.Text($"Current location:");
-                    ImGui.SameLine(120 * ImGuiHelpers.GlobalScale);
-                    ImGui.Text(territoryRow.PlaceName.Value.Name.ToString());
-                }
-                else
-                {
-                    ImGui.Text("Invalid territory.");
-                }
+                DrawDutyListPanel();
+            }
+        }
 
-                ImGui.Separator();
-                // Duties
-                this.trialAndRaidDuties ??= GetTrialAndRaidDuties();
+        ImGui.SameLine();
 
-                if(this.trialAndRaidDuties.Count == 0)
-                {
-                    ImGui.Text("Trials or raids not found.");
-                    return;
-                }
-
-                if(this.selectedDutyIndex < 0 || this.selectedDutyIndex >= this.trialAndRaidDuties.Count)
-                {
-                    this.selectedDutyIndex = 0;
-                }
-
-                var selectedDuty = this.trialAndRaidDuties[this.selectedDutyIndex];
-                if (ImGui.BeginCombo("Trial/Raid", selectedDuty.Name))
-                {
-                    for(var i = 0; i < this.trialAndRaidDuties.Count; i++)
-                    {
-                        var duty = this.trialAndRaidDuties[i];
-                        var isSelected = i == this.selectedDutyIndex;
-
-                        if(ImGui.Selectable($"{duty.Name}##{duty.ContentFinderConditionId}", isSelected))
-                        {
-                            this.selectedDutyIndex = i;
-                        }
-
-                        if (isSelected)
-                        {
-                            ImGui.SetItemDefaultFocus();
-                        }
-                    }
-
-                    ImGui.EndCombo();
-                }
-
-                ImGui.Separator();
-
-                selectedDuty = this.trialAndRaidDuties[this.selectedDutyIndex];
+        using (var rightPanel = ImRaii.Child("RightPanel", new Vector2(rightWidth, 0), true))
+        {
+            if (rightPanel.Success)
+            {
+                selectedDuty = trialAndRaidDuties[selectedDutyIndex];
 
                 ImGui.Text($"Selected: {selectedDuty.Name}");
 
@@ -172,7 +149,12 @@ public class MainWindow : Window, IDisposable
                     ImGui.TextDisabled("This duty has a manually saved language.");
                 }
 
-                if(ImGui.BeginCombo("Duty Voice Language", effectiveLabel))
+                ImGui.Separator();
+
+                ImGui.Text("Duty Voice Language");
+                ImGui.SetNextItemWidth(-1);
+
+                if(ImGui.BeginCombo("##Duty Voice Language", effectiveLabel))
                 {
                     DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.Japanese, effectiveLanguage);
                     DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.English, effectiveLanguage);
@@ -194,35 +176,99 @@ public class MainWindow : Window, IDisposable
         }
     }
 
+    private void DrawDutyListPanel()
+    {
+        trialAndRaidDuties ??= GetTrialAndRaidDuties();
+
+        if(trialAndRaidDuties.Count == 0)
+        {
+            ImGui.Text("Trials or raids not found.");
+            return;
+        }
+
+        if(selectedDutyIndex < 0 || selectedDutyIndex >= trialAndRaidDuties.Count)
+        {
+            selectedDutyIndex = 0;
+        }
+
+        ImGui.Text("Search duty");
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputText("##DutySearch", ref dutySearchText, 128);
+
+        ImGui.Spacing();
+
+        using (var dutyListChild = ImRaii.Child("DutyListChild", new Vector2(0,0), true))
+        {
+            if(!dutyListChild.Success) return;
+
+            var filteredDuties = trialAndRaidDuties
+                .Select((duty, index) => new
+                {
+                    Duty = duty,
+                    Index = index
+                })
+                .Where(item =>
+                    string.IsNullOrWhiteSpace(dutySearchText) ||
+                    item.Duty.Name.Contains(dutySearchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if(filteredDuties.Count == 0)
+            {
+                ImGui.TextDisabled("No duties found.");
+                return;
+            }
+
+            foreach(var item in filteredDuties)
+            {
+                var duty = item.Duty;
+                var originalIndex = item.Index;
+                var isSelected = originalIndex == selectedDutyIndex;
+
+                if(ImGui.Selectable(
+                    $"{duty.Name}##duty-list-{duty.ContentFinderConditionId}",
+                    isSelected))
+                {
+                    selectedDutyIndex = originalIndex;
+                }
+
+                if (isSelected)
+                {
+                    ImGui.SetItemDefaultFocus();
+                }
+            }
+        }
+    }
+
     private uint GetVoiceLanguageForDuty(DutyInfo duty)
     {
-        if(this.plugin.Configuration.DutyVoiceLanguages.TryGetValue(
+        if(plugin.Configuration.DutyVoiceLanguages.TryGetValue(
             duty.ContentFinderConditionId, out var savedLanguage))
         {
             return savedLanguage;
         }
 
-        return this.plugin.Configuration.DefaultCutsceneVoiceLanguage;
+        return plugin.Configuration.DefaultCutsceneVoiceLanguage;
     }
 
     private bool HasManualVoiceLanguageForDuty(DutyInfo duty)
     {
-        return this.plugin.Configuration.DutyVoiceLanguages.ContainsKey(duty.ContentFinderConditionId);
+        return plugin.Configuration.DutyVoiceLanguages.ContainsKey(duty.ContentFinderConditionId);
     }
 
     private void SaveVoiceLanguageForDuty(DutyInfo duty, CutsceneVoiceLanguage language)
     {
         var rawValue = (uint)language;
 
-        this.plugin.Configuration.DutyVoiceLanguages[duty.ContentFinderConditionId] = rawValue;
-        this.plugin.Configuration.Save();
+        plugin.Configuration.DutyVoiceLanguages[duty.ContentFinderConditionId] = rawValue;
+        plugin.Configuration.Save();
     }
 
     private void RemoveVoiceLanguageForDuty(DutyInfo duty)
     {
-        if (this.plugin.Configuration.DutyVoiceLanguages.Remove(duty.ContentFinderConditionId))
+        if (plugin.Configuration.DutyVoiceLanguages.Remove(duty.ContentFinderConditionId))
         {
-            this.plugin.Configuration.Save();
+            plugin.Configuration.Save();
         }
     }
 
@@ -245,21 +291,21 @@ public class MainWindow : Window, IDisposable
         }
     }
 
-    private void DrawCutsceneVoiceOption(
+    private void DrawDefaultCutsceneVoiceOption(
         CutsceneVoiceLanguage option,
-        CutsceneVoiceLanguage currentLanguage)
+        CutsceneVoiceLanguage currentDefaultLanguage)
     {
-        var isSelected = option == currentLanguage;
+        var isSelected = option == currentDefaultLanguage;
         var label = GetCutsceneVoiceLanguageName(option);
 
-        if(ImGui.Selectable(label, isSelected))
+        if(ImGui.Selectable($"{label}##default-{(uint)option}", isSelected))
         {
             var rawValue = (uint)option;
 
             Plugin.GameConfig.Set(SystemConfigOption.CutsceneMovieVoice, (uint)option);
 
-            this.plugin.Configuration.DefaultCutsceneVoiceLanguage = rawValue;
-            this.plugin.Configuration.Save();
+            plugin.Configuration.DefaultCutsceneVoiceLanguage = rawValue;
+            plugin.Configuration.Save();
         }
 
         if (isSelected)
