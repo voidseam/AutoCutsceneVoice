@@ -29,15 +29,17 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private MainWindow MainWindow { get; init; }
     private readonly DutyVoiceLanguageManager dutyVoiceLanguageManager;
+    private readonly DutyCatalog dutyCatalog;
 
     public Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Configuration.DutyVoiceLanguages ??= new Dictionary<uint, uint>();
-        dutyVoiceLanguageManager = new DutyVoiceLanguageManager(this);
+        dutyCatalog = new DutyCatalog();
+        dutyVoiceLanguageManager = new DutyVoiceLanguageManager(this, dutyCatalog);
 
         ConfigWindow = new ConfigWindow(this);
-        MainWindow = new MainWindow(this);
+        MainWindow = new MainWindow(this, dutyCatalog);
 
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(MainWindow);

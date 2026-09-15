@@ -6,22 +6,12 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
-using Dalamud.Game;
 using Dalamud.Game.Config;
-using Lumina.Excel.Sheets;
 
 namespace AutoCutsceneVoice.Windows;
 
 public class MainWindow : Window, IDisposable
 {
-    private enum DutyKind
-    {
-        Trial,
-        Raid,
-        AllianceRaid,
-        UltimateRaid,
-        ChaoticAllianceRaid
-    }
 
     private enum CutsceneVoiceLanguage : uint
     {
@@ -32,23 +22,12 @@ public class MainWindow : Window, IDisposable
         MatchClientLanguage = uint.MaxValue
     }
 
-    private sealed record DutyInfo
-    (
-        uint ContentFinderConditionId,
-        uint TerritoryTypeId,
-        string Name,
-        string ContentTypeName,
-        DutyKind Kind,
-        byte LevelRequired,
-        ushort ItemLevelRequired
-    );
-
     private readonly Plugin plugin;
-    private List<DutyInfo>? trialAndRaidDuties;
+    private readonly IReadOnlyList<DutyInfo> trialAndRaidDuties;
     private int selectedDutyIndex = 0;
     private string dutySearchText = string.Empty;
 
-    public MainWindow(Plugin plugin)
+    public MainWindow(Plugin plugin, DutyCatalog dutyCatalog)
         : base("AutoCutsceneVoice", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         SizeConstraints = new WindowSizeConstraints
@@ -58,6 +37,7 @@ public class MainWindow : Window, IDisposable
         };
 
         this.plugin = plugin;
+        this.trialAndRaidDuties = dutyCatalog.Duties;
     }
 
     public void Dispose() { }
@@ -98,9 +78,6 @@ public class MainWindow : Window, IDisposable
 
         var leftWidth = 250 * ImGuiHelpers.GlobalScale;
         var rightWidth = available.X - leftWidth - spacing;
-
-        // Duties
-        trialAndRaidDuties ??= GetTrialAndRaidDuties();
 
         if(trialAndRaidDuties.Count == 0)
         {
@@ -178,8 +155,6 @@ public class MainWindow : Window, IDisposable
 
     private void DrawDutyListPanel()
     {
-        trialAndRaidDuties ??= GetTrialAndRaidDuties();
-
         if(trialAndRaidDuties.Count == 0)
         {
             ImGui.Text("Trials or raids not found.");
@@ -325,54 +300,5 @@ public class MainWindow : Window, IDisposable
             CutsceneVoiceLanguage.MatchClientLanguage => "Match Client Language",
             _ => $"Unknown ({(uint)language})"
         };
-    }
-
-    private static List<DutyInfo> GetTrialAndRaidDuties()
-    {
-        var sheet = Plugin.DataManager.GetExcelSheet<ContentFinderCondition>(ClientLanguage.English);
-
-        return sheet
-            .Where(IsTrialOrRaid)
-            .Where(duty => duty.TerritoryType.RowId != 0)
-            .OrderBy(duty => duty.ClassJobLevelRequired)
-            .ThenBy(duty => duty.SortKey)
-            .Select(duty =>
-            {
-                var kind = GetDutyKind(duty)!.Value;
-
-                return new DutyInfo(
-                    ContentFinderConditionId: duty.RowId,
-                    TerritoryTypeId: duty.TerritoryType.RowId,
-                    Name: duty.Name.ToString(),
-                    ContentTypeName: duty.ContentType.Value.Name.ToString(),
-                    Kind: kind,
-                    LevelRequired: duty.ClassJobLevelRequired,
-                    ItemLevelRequired: duty.ItemLevelRequired
-                );
-            })
-            .ToList();
-    }
-
-    private static bool IsTrialOrRaid(ContentFinderCondition duty)
-    {
-        return GetDutyKind(duty) is not null;
-    }
-
-    private static DutyKind? GetDutyKind(ContentFinderCondition duty)
-    {
-        var contentTypeName = duty.ContentType.Value.Name.ToString();
-
-        if (contentTypeName.Contains("Chaotic Alliance Raid", StringComparison.OrdinalIgnoreCase))
-            return DutyKind.ChaoticAllianceRaid;
-        if (contentTypeName.Contains("Ultimate Raid", StringComparison.OrdinalIgnoreCase))
-            return DutyKind.UltimateRaid;
-        if (contentTypeName.Contains("Trial", StringComparison.OrdinalIgnoreCase))
-            return DutyKind.Trial;
-        if (duty.AllianceRoulette)
-            return DutyKind.AllianceRaid;
-        if (contentTypeName.Contains("Raid", StringComparison.OrdinalIgnoreCase))
-            return DutyKind.Raid;
-
-        return null;
     }
 }
