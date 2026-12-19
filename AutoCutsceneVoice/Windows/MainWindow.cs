@@ -111,7 +111,7 @@ public class MainWindow : Window, IDisposable
                 ImGui.Text($"Selected: {selectedDuty.Name}");
 
                 var hasManualLanguage = HasManualVoiceLanguageForDuty(selectedDuty);
-                var effectiveLanguageRaw = GetVoiceLanguageForDuty(selectedDuty);
+                var effectiveLanguageRaw = plugin.Configuration.GetVoiceLanguageForDuty(selectedDuty.ContentFinderConditionId);
                 var effectiveLanguage = (CutsceneVoiceLanguage)effectiveLanguageRaw;
                 var effectiveLabel = GetCutsceneVoiceLanguageName(effectiveLanguage);
 
@@ -213,17 +213,6 @@ public class MainWindow : Window, IDisposable
                 }
             }
         }
-    }
-
-    private uint GetVoiceLanguageForDuty(DutyInfo duty)
-    {
-        if(plugin.Configuration.DutyVoiceLanguages.TryGetValue(
-            duty.ContentFinderConditionId, out var savedLanguage))
-        {
-            return savedLanguage;
-        }
-
-        return plugin.Configuration.DefaultCutsceneVoiceLanguage;
     }
 
     private bool HasManualVoiceLanguageForDuty(DutyInfo duty)

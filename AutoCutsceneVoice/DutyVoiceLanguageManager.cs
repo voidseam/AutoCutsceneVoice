@@ -49,22 +49,11 @@ internal sealed class DutyVoiceLanguageManager : IDisposable
             return;
         }
 
-        var languageToApply = GetVoiceLanguageForDuty(currentDuty);
+        var languageToApply = plugin.Configuration.GetVoiceLanguageForDuty(currentDuty.ContentFinderConditionId);
 
         ApplyVoiceLanguage(languageToApply);
 
         activeDutyContentFinderConditionId = currentDuty.ContentFinderConditionId;
-    }
-
-    private uint GetVoiceLanguageForDuty(DutyInfo duty)
-    {
-        if(plugin.Configuration.DutyVoiceLanguages.TryGetValue(
-            duty.ContentFinderConditionId, out var savedLanguage))
-        {
-            return savedLanguage;
-        }
-
-        return plugin.Configuration.DefaultCutsceneVoiceLanguage;
     }
 
     private void RestoreDefaultVoiceLanguage()
