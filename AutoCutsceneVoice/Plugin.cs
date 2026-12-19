@@ -51,7 +51,7 @@ public sealed class Plugin : IDalamudPlugin
     // Recién instalado: el idioma por defecto es el que el jugador ya tiene en el juego.
     private static Configuration FirstConfiguration()
     {
-        var configuration = new Configuration();
+        var configuration = new Configuration { ThemeName = SharedTheme.Find(PluginInterface.ConfigFile.DirectoryName) };
         if (GameConfig.TryGet(SystemConfigOption.CutsceneMovieVoice, out uint current))
             configuration.DefaultCutsceneVoiceLanguage = current;
         return configuration;
