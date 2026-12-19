@@ -1,6 +1,4 @@
 using Dalamud.Configuration;
-using System;
-using System.Collections.Generic;
 
 namespace AutoCutsceneVoice;
 
@@ -8,20 +6,16 @@ namespace AutoCutsceneVoice;
 public class Configuration : IPluginConfiguration
 {
     public int Version { get; set; } = 0;
-    public uint DefaultCutsceneVoiceLanguage { get; set; } = uint.MaxValue;
+    public uint DefaultCutsceneVoiceLanguage { get; set; } = VoiceLanguages.MatchClient;
 
     // Key: ContentFinderConditionId
     // Value: voice language per duty
-    public Dictionary<uint, uint> DutyVoiceLanguages {get; set; } = new();
-    
+    public Dictionary<uint, uint> DutyVoiceLanguages { get; set; } = new();
+
     public bool AutoChangeCutsceneVoiceLanguage { get; set; } = true;
 
-    public uint GetVoiceLanguageForDuty(uint contentFinderConditionId)
-    {
-        return DutyVoiceLanguages.TryGetValue(contentFinderConditionId, out var savedLanguage)
-            ? savedLanguage
-            : DefaultCutsceneVoiceLanguage;
-    }
+    // Tema de colores de las ventanas (nombre de ThemePresets).
+    public string ThemeName { get; set; } = Windows.ThemePresets.Default.Name;
 
     public void Save()
     {

@@ -1,72 +1,56 @@
-using System;
 using Dalamud.Game.Config;
 
 namespace AutoCutsceneVoice;
 
+// Cambia el idioma de las voces al entrar en una duty con idioma propio y lo devuelve al salir.
 internal sealed class DutyVoiceLanguageManager : IDisposable
 {
-    private readonly Plugin plugin;
+    private readonly Configuration configuration;
     private readonly DutyCatalog dutyCatalog;
 
-    private uint? activeDutyContentFinderConditionId;
-    
-    public DutyVoiceLanguageManager(Plugin plugin, DutyCatalog dutyCatalog)
+    // El idioma del juego está cambiado por una duty: falta devolverlo.
+    private bool active;
+
+    public DutyVoiceLanguageManager(Configuration configuration, DutyCatalog dutyCatalog)
     {
-        this.plugin = plugin;
+        this.configuration = configuration;
         this.dutyCatalog = dutyCatalog;
 
         Plugin.ClientState.TerritoryChanged += OnTerritoryChanged;
-
-        EvaluateTerritory(Plugin.ClientState.TerritoryType);
+        Evaluate(Plugin.ClientState.TerritoryType);
     }
 
     public void Dispose()
     {
         Plugin.ClientState.TerritoryChanged -= OnTerritoryChanged;
-
-        RestoreDefaultVoiceLanguage();
+        if (active) ApplyVoiceLanguage(configuration.DefaultCutsceneVoiceLanguage);
+        active = false;
     }
 
-    private void OnTerritoryChanged(uint territoryTypeId)
+    // Se pulsó Apply: lo nuevo cuenta ya, también dentro de una duty.
+    public void SettingsApplied(bool defaultChanged)
     {
-        EvaluateTerritory(territoryTypeId);
+        Evaluate(Plugin.ClientState.TerritoryType);
+
+        // Fuera de una duty con idioma propio, el idioma por defecto nuevo se pone en el momento.
+        if (defaultChanged && !active && configuration.AutoChangeCutsceneVoiceLanguage)
+            ApplyVoiceLanguage(configuration.DefaultCutsceneVoiceLanguage);
     }
 
-    private void EvaluateTerritory(uint territoryTypeId)
+    private void OnTerritoryChanged(uint territoryTypeId) => Evaluate(territoryTypeId);
+
+    private void Evaluate(uint territoryTypeId)
     {
-        if (!plugin.Configuration.AutoChangeCutsceneVoiceLanguage)
-        {
-            RestoreDefaultVoiceLanguage();
-            return;
-        }
+        uint? dutyLanguage = dutyCatalog.FindByTerritoryTypeId(territoryTypeId) is { } duty
+            && configuration.DutyVoiceLanguages.TryGetValue(duty.ContentFinderConditionId, out var language)
+                ? language
+                : null;
 
-        var currentDuty = dutyCatalog.FindByTerritoryTypeId(territoryTypeId);
-
-        if(currentDuty is null)
-        {
-            // When user is no longer in a duty, set default language.
-            RestoreDefaultVoiceLanguage();
-            return;
-        }
-
-        var languageToApply = plugin.Configuration.GetVoiceLanguageForDuty(currentDuty.ContentFinderConditionId);
-
-        ApplyVoiceLanguage(languageToApply);
-
-        activeDutyContentFinderConditionId = currentDuty.ContentFinderConditionId;
+        (var apply, active) = VoiceRule.Decide(
+            configuration.AutoChangeCutsceneVoiceLanguage, dutyLanguage, active, configuration.DefaultCutsceneVoiceLanguage);
+        if (apply is { } value) ApplyVoiceLanguage(value);
     }
 
-    private void RestoreDefaultVoiceLanguage()
-    {
-        if(activeDutyContentFinderConditionId is null) return;
-
-        ApplyVoiceLanguage(plugin.Configuration.DefaultCutsceneVoiceLanguage);
-        activeDutyContentFinderConditionId = null;
-    }
-
-    private void ApplyVoiceLanguage(uint rawLanguage)
-    {
-        Plugin.GameConfig.Set(SystemConfigOption.CutsceneMovieVoice, rawLanguage);
-    }
-
+    private static void ApplyVoiceLanguage(uint language) =>
+        Plugin.GameConfig.Set(SystemConfigOption.CutsceneMovieVoice, language);
 }

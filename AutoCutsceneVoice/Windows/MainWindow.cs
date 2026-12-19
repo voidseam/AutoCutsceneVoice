@@ -1,293 +1,180 @@
-using System;
 using System.Numerics;
-using System.Collections.Generic;
-using System.Linq;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Config;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
-using Dalamud.Game.Config;
 
 namespace AutoCutsceneVoice.Windows;
 
-public class MainWindow : Window, IDisposable
+// Ventana principal: idioma por defecto arriba, duties a la izquierda y el idioma de la elegida a la derecha.
+// Nada se guarda ni cambia en el juego hasta pulsar Apply.
+public sealed class MainWindow : Window
 {
+    private readonly Configuration configuration;
+    private readonly IReadOnlyList<DutyInfo> duties;
+    private readonly Action<bool> settingsApplied; // true = cambió el idioma por defecto
+    private readonly Action openSettings;
+    private readonly VoiceDraft draft = new();
 
-    private enum CutsceneVoiceLanguage : uint
+    private DutyInfo? selected;
+    private string search = "";
+    private bool onlyCustom;
+    private (int Colors, int Vars) themePushed;
+
+    public MainWindow(Configuration configuration, DutyCatalog dutyCatalog, Action<bool> settingsApplied, Action openSettings)
+        : base("AutoCutsceneVoice###AutoCutsceneVoiceMain", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
-        Japanese = 0,
-        English = 1,
-        German = 2,
-        French = 3,
-        MatchClientLanguage = uint.MaxValue
+        this.configuration = configuration;
+        this.settingsApplied = settingsApplied;
+        this.openSettings = openSettings;
+        duties = dutyCatalog.Duties;
+        selected = duties.Count > 0 ? duties[0] : null;
+        LoadDraft();
+
+        Size = new Vector2(580, 440);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(460, 360), MaximumSize = new Vector2(1400, 1200) };
     }
 
-    private readonly Plugin plugin;
-    private readonly IReadOnlyList<DutyInfo> trialAndRaidDuties;
-    private int selectedDutyIndex = 0;
-    private string dutySearchText = string.Empty;
+    public override void PreDraw() => themePushed = Theme.Push();
+    public override void PostDraw() => Theme.Pop(themePushed);
 
-    public MainWindow(Plugin plugin, DutyCatalog dutyCatalog)
-        : base("AutoCutsceneVoice", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
-    {
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(375, 330),
-            MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
-        };
-
-        this.plugin = plugin;
-        this.trialAndRaidDuties = dutyCatalog.Duties;
-    }
-
-    public void Dispose() { }
+    private void LoadDraft() => draft.Load(configuration.AutoChangeCutsceneVoiceLanguage,
+        configuration.DefaultCutsceneVoiceLanguage, configuration.DutyVoiceLanguages);
 
     public override void Draw()
     {
-        if (Plugin.GameConfig.TryGet(SystemConfigOption.CutsceneMovieVoice, out uint currentGameRawValue))
-        {
-            var currentGameLanguage = (CutsceneVoiceLanguage)currentGameRawValue;
-            var currentGameLabel = GetCutsceneVoiceLanguageName(currentGameLanguage);
+        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6) * ImGuiHelpers.GlobalScale);
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(8, 4) * ImGuiHelpers.GlobalScale);
 
-            ImGui.Text($"Current Cutscene Voice Language: {currentGameLabel}");
-        }
-        else
-        {
-            ImGui.Text("Couldn't read cutscene language");
-        }
+        DrawGeneral();
+        ImGui.Separator();
 
-        var defaultRawValue = plugin.Configuration.DefaultCutsceneVoiceLanguage;
-        var defaultLanguage = (CutsceneVoiceLanguage)defaultRawValue;
-        var defaultLabel = GetCutsceneVoiceLanguageName(defaultLanguage);
-
-        if(ImGui.BeginCombo("Default Cutscene Voice Language", defaultLabel))
-        {
-            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.Japanese, defaultLanguage);
-            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.English, defaultLanguage);
-            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.German, defaultLanguage);
-            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.French, defaultLanguage);
-            DrawDefaultCutsceneVoiceOption(CutsceneVoiceLanguage.MatchClientLanguage, defaultLanguage);
-
-            ImGui.EndCombo();
-        }
-
-        ImGui.Spacing();
-
-        var available = ImGui.GetContentRegionAvail();
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-
-        var leftWidth = 250 * ImGuiHelpers.GlobalScale;
-        var rightWidth = available.X - leftWidth - spacing;
-
-        if(trialAndRaidDuties.Count == 0)
-        {
-            ImGui.Text("Trials or raids not found.");
-            return;
-        }
-
-        if(selectedDutyIndex < 0 || selectedDutyIndex >= trialAndRaidDuties.Count)
-        {
-            selectedDutyIndex = 0;
-        }
-
-        var selectedDuty = trialAndRaidDuties[selectedDutyIndex];
-
-        using (var leftPanel = ImRaii.Child("LeftPanel", new Vector2(leftWidth, 0), true))
-        {
-            if (leftPanel.Success)
-            {
-                DrawDutyListPanel();
-            }
-        }
-
+        var height = -(ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y);
+        var listWidth = (float)Math.Floor(ImGui.GetContentRegionAvail().X * 0.55f);
+        using (var list = ImRaii.Child("##duties", new Vector2(listWidth, height)))
+            if (list) DrawDutyList();
         ImGui.SameLine();
+        using (var panel = ImRaii.Child("##duty", new Vector2(0, height), true))
+            if (panel) DrawDuty();
 
-        using (var rightPanel = ImRaii.Child("RightPanel", new Vector2(rightWidth, 0), true))
-        {
-            if (rightPanel.Success)
-            {
-                selectedDuty = trialAndRaidDuties[selectedDutyIndex];
-
-                ImGui.Text($"Selected: {selectedDuty.Name}");
-
-                var hasManualLanguage = HasManualVoiceLanguageForDuty(selectedDuty);
-                var effectiveLanguageRaw = plugin.Configuration.GetVoiceLanguageForDuty(selectedDuty.ContentFinderConditionId);
-                var effectiveLanguage = (CutsceneVoiceLanguage)effectiveLanguageRaw;
-                var effectiveLabel = GetCutsceneVoiceLanguageName(effectiveLanguage);
-
-                ImGui.Text($"Voice language for this duty: {effectiveLabel}");
-
-                if (!hasManualLanguage)
-                {
-                    ImGui.TextDisabled("This duty is using the default language.");
-                }
-                else
-                {
-                    ImGui.TextDisabled("This duty has a manually saved language.");
-                }
-
-                ImGui.Separator();
-
-                ImGui.Text("Duty Voice Language");
-                ImGui.SetNextItemWidth(-1);
-
-                if(ImGui.BeginCombo("##Duty Voice Language", effectiveLabel))
-                {
-                    DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.Japanese, effectiveLanguage);
-                    DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.English, effectiveLanguage);
-                    DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.German, effectiveLanguage);
-                    DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.French, effectiveLanguage);
-                    DrawDutyVoiceOption(selectedDuty, CutsceneVoiceLanguage.MatchClientLanguage, effectiveLanguage);
-
-                    ImGui.EndCombo();
-                }
-
-                if (hasManualLanguage)
-                {
-                    if(ImGui.Button("Use default global language"))
-                    {
-                        RemoveVoiceLanguageForDuty(selectedDuty);
-                    }
-                }
-            }
-        }
+        DrawFooter();
     }
 
-    private void DrawDutyListPanel()
+    // ---------------------------------------------------------------- Arriba
+
+    private void DrawGeneral()
     {
-        if(trialAndRaidDuties.Count == 0)
+        var enabled = draft.Enabled;
+        if (ImGui.Checkbox("Change the voice language automatically", ref enabled)) draft.Enabled = enabled;
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - ButtonWidth("Settings"));
+        if (ImGui.Button("Settings")) openSettings();
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Default language");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(190 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##default", VoiceLanguages.Name(draft.DefaultLanguage)))
+            if (combo)
+                foreach (var language in VoiceLanguages.All)
+                    if (ImGui.Selectable(VoiceLanguages.Name(language), language == draft.DefaultLanguage)) draft.DefaultLanguage = language;
+
+        var now = Plugin.GameConfig.TryGet(SystemConfigOption.CutsceneMovieVoice, out uint current) ? VoiceLanguages.Name(current) : "unknown";
+        Soft($"Used everywhere except in the duties you set below. In the game right now: {now}.");
+    }
+
+    // ---------------------------------------------------------------- Lista de duties
+
+    private void DrawDutyList()
+    {
+        ImGui.SetNextItemWidth(-1);
+        Theme.Input("##search", "Search trials and raids...", ref search, 128);
+        ImGui.Checkbox($"Only with their own language ({draft.Duties.Count})###onlyCustom", ref onlyCustom);
+
+        using var list = ImRaii.Child("##list", Vector2.Zero, true);
+        if (!list) return;
+
+        var any = false;
+        foreach (var duty in duties)
         {
-            ImGui.Text("Trials or raids not found.");
+            var custom = draft.Duties.TryGetValue(duty.ContentFinderConditionId, out var language);
+            if (onlyCustom && !custom) continue;
+            if (!duty.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+            any = true;
+
+            using var id = ImRaii.PushId((int)duty.ContentFinderConditionId);
+            // Las que tienen idioma propio se distinguen por el color y el idioma entre corchetes.
+            using var color = ImRaii.PushColor(ImGuiCol.Text, Theme.Lilac, custom);
+            var label = custom ? $"[{VoiceLanguages.Name(language)}] {duty.Name}" : duty.Name;
+            if (ImGui.Selectable($"{label}###duty", duty == selected)) selected = duty;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(label);
+        }
+        if (!any) Soft(onlyCustom && draft.Duties.Count == 0 ? "No duty has its own language yet." : "No duties found.");
+    }
+
+    // ---------------------------------------------------------------- La duty elegida
+
+    private void DrawDuty()
+    {
+        if (selected is not { } duty)
+        {
+            Soft("No trials or raids found.");
             return;
         }
 
-        if(selectedDutyIndex < 0 || selectedDutyIndex >= trialAndRaidDuties.Count)
-        {
-            selectedDutyIndex = 0;
-        }
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Lilac)) Wrapped(duty.Name);
+        Soft($"{duty.ContentTypeName}, level {duty.LevelRequired}");
+        ImGui.Separator();
 
-        ImGui.Text("Search duty");
-
-        ImGui.SetNextItemWidth(-1);
-        ImGui.InputText("##DutySearch", ref dutySearchText, 128);
-
-        ImGui.Spacing();
-
-        using (var dutyListChild = ImRaii.Child("DutyListChild", new Vector2(0,0), true))
-        {
-            if(!dutyListChild.Success) return;
-
-            var filteredDuties = trialAndRaidDuties
-                .Select((duty, index) => new
-                {
-                    Duty = duty,
-                    Index = index
-                })
-                .Where(item =>
-                    string.IsNullOrWhiteSpace(dutySearchText) ||
-                    item.Duty.Name.Contains(dutySearchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            if(filteredDuties.Count == 0)
-            {
-                ImGui.TextDisabled("No duties found.");
-                return;
-            }
-
-            foreach(var item in filteredDuties)
-            {
-                var duty = item.Duty;
-                var originalIndex = item.Index;
-                var isSelected = originalIndex == selectedDutyIndex;
-
-                if(ImGui.Selectable(
-                    $"{duty.Name}##duty-list-{duty.ContentFinderConditionId}",
-                    isSelected))
-                {
-                    selectedDutyIndex = originalIndex;
-                }
-
-                if (isSelected)
-                {
-                    ImGui.SetItemDefaultFocus();
-                }
-            }
-        }
+        uint? own = draft.Duties.TryGetValue(duty.ContentFinderConditionId, out var language) ? language : null;
+        if (ImGui.RadioButton("Use the default", own is null)) draft.SetDuty(duty.ContentFinderConditionId, null);
+        foreach (var option in VoiceLanguages.All)
+            if (ImGui.RadioButton(VoiceLanguages.Name(option), own == option)) draft.SetDuty(duty.ContentFinderConditionId, option);
     }
 
-    private bool HasManualVoiceLanguageForDuty(DutyInfo duty)
+    // ---------------------------------------------------------------- Abajo
+
+    private void DrawFooter()
     {
-        return plugin.Configuration.DutyVoiceLanguages.ContainsKey(duty.ContentFinderConditionId);
+        var changed = draft.HasChanges;
+        ImGui.AlignTextToFramePadding();
+        using (ImRaii.PushColor(ImGuiCol.Text, changed ? Theme.Warn : Theme.TextSoft))
+            ImGui.TextUnformatted(changed ? "Changes not applied yet" : "Everything is applied");
+
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - ButtonWidth("Discard") - ButtonWidth("Apply") - ImGui.GetStyle().ItemSpacing.X);
+        using var disabled = ImRaii.Disabled(!changed);
+        if (ImGui.Button("Discard")) draft.Discard();
+        ImGui.SameLine();
+        if (Theme.PrimaryButton("Apply")) Apply();
     }
 
-    private void SaveVoiceLanguageForDuty(DutyInfo duty, CutsceneVoiceLanguage language)
+    // Un solo guardado con todo lo elegido; después se aplica en el juego.
+    private void Apply()
     {
-        var rawValue = (uint)language;
-
-        plugin.Configuration.DutyVoiceLanguages[duty.ContentFinderConditionId] = rawValue;
-        plugin.Configuration.Save();
+        var defaultChanged = draft.DefaultChanged;
+        configuration.AutoChangeCutsceneVoiceLanguage = draft.Enabled;
+        configuration.DefaultCutsceneVoiceLanguage = draft.DefaultLanguage;
+        configuration.DutyVoiceLanguages = new Dictionary<uint, uint>(draft.Duties);
+        configuration.Save();
+        LoadDraft();
+        settingsApplied(defaultChanged);
     }
 
-    private void RemoveVoiceLanguageForDuty(DutyInfo duty)
+    // ---------------------------------------------------------------- Piezas
+
+    private static float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + 2 * ImGui.GetStyle().FramePadding.X;
+
+    private static void Soft(string text)
     {
-        if (plugin.Configuration.DutyVoiceLanguages.Remove(duty.ContentFinderConditionId))
-        {
-            plugin.Configuration.Save();
-        }
+        using var color = ImRaii.PushColor(ImGuiCol.Text, Theme.TextSoft);
+        Wrapped(text);
     }
 
-    private void DrawDutyVoiceOption(
-        DutyInfo duty,
-        CutsceneVoiceLanguage option,
-        CutsceneVoiceLanguage currentLanguage)
+    private static void Wrapped(string text)
     {
-        var isSelected = option == currentLanguage;
-        var label = GetCutsceneVoiceLanguageName(option);
-
-        if(ImGui.Selectable($"{label}##duty-{duty.ContentFinderConditionId}-{(uint)option}", isSelected))
-        {
-            SaveVoiceLanguageForDuty(duty,option);
-        }
-
-        if (isSelected)
-        {
-            ImGui.SetItemDefaultFocus();
-        }
-    }
-
-    private void DrawDefaultCutsceneVoiceOption(
-        CutsceneVoiceLanguage option,
-        CutsceneVoiceLanguage currentDefaultLanguage)
-    {
-        var isSelected = option == currentDefaultLanguage;
-        var label = GetCutsceneVoiceLanguageName(option);
-
-        if(ImGui.Selectable($"{label}##default-{(uint)option}", isSelected))
-        {
-            var rawValue = (uint)option;
-
-            Plugin.GameConfig.Set(SystemConfigOption.CutsceneMovieVoice, (uint)option);
-
-            plugin.Configuration.DefaultCutsceneVoiceLanguage = rawValue;
-            plugin.Configuration.Save();
-        }
-
-        if (isSelected)
-        {
-            ImGui.SetItemDefaultFocus();
-        }
-    }
-    
-    private static string GetCutsceneVoiceLanguageName(CutsceneVoiceLanguage language)
-    {
-        return language switch
-        {
-            CutsceneVoiceLanguage.Japanese => "Japanese",
-            CutsceneVoiceLanguage.English => "English",
-            CutsceneVoiceLanguage.German => "German",
-            CutsceneVoiceLanguage.French => "French",
-            CutsceneVoiceLanguage.MatchClientLanguage => "Match Client Language",
-            _ => $"Unknown ({(uint)language})"
-        };
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
     }
 }
