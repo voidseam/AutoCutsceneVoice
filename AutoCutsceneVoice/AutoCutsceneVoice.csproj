@@ -9,7 +9,7 @@
     <Author>Ulasp</Author>
     <Punchline>Automatically changes cutscene voice language by duty.</Punchline>
     <Description>Automatically changes the game's cutscene voice language when entering configured trials and raids, then restores the default language when leaving.</Description>
-    <RepoUrl>https://github.com/Ulasp-bit/AutoCutsceneVoice</RepoUrl>
+    <RepoUrl>https://github.com/voidseam/AutoCutsceneVoice</RepoUrl>
     <Tags>cutscene;language;voice;duty</Tags>
     <ApplicableVersion>any</ApplicableVersion>
 
